@@ -16,6 +16,7 @@ Options: --local  --viewer-port N  --no-browser   (see --help)
 
 import argparse
 import os
+import re
 import signal
 import socket
 import subprocess
@@ -47,6 +48,59 @@ def start_monitored_api(services, python, host, port, viewer_port, log_file):
     # Services.stop_all() closes a log handle per process; this one prints to the terminal.
     services.procs.append(("monitored api", proc, open(os.devnull, "w")))
     return proc
+
+
+def fl_port():
+    """FL_SERVER_PORT from modelVF/configs.py (5433 if it cannot be read)."""
+    try:
+        text = (ROOT / "modelVF" / "configs.py").read_text(encoding="utf-8")
+        match = re.search(r"^FL_SERVER_PORT\s*=\s*(\d+)", text, re.M)
+        return int(match.group(1)) if match else 5433
+    except OSError:
+        return 5433
+
+
+def start_fl_server(services, python):
+    """Start the population FL server, reuse one already running, or go on without it.
+
+    FL is optional: without it the API uses the built-in comparison players.
+    """
+    fs.say("Starting population FL server")
+    port = fl_port()
+    try:
+        with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/fl/model", timeout=2) as resp:
+            if resp.status == 200 and b"population" in resp.read():
+                fs.ok(f"Population FL server already running on port {port}; reusing it")
+                return
+    except (OSError, ValueError):
+        pass
+    try:
+        with socket.create_connection(("127.0.0.1", port), timeout=1):
+            fs.warn(f"Port {port} is used by another program, so the FL server can't start. "
+                    "Continuing without it: the API uses the built-in comparison players.")
+            return
+    except OSError:
+        pass  # port is free
+
+    fl_script = ROOT / "modelVF" / "federated_learning" / "population_fl_server.py"
+    if not fl_script.is_file():
+        fs.warn("population_fl_server.py not found; continuing without the FL server.")
+        return
+    fl_log = RUN_LOGS / "population_fl.log"
+    fl = services.start("population_fl", [python, str(fl_script)], fl_log)
+    for _ in range(50):  # up to 10 s for it to answer or fail
+        if fl.poll() is not None:
+            fs.warn(f"The FL server exited during start-up (see {fl_log}). Continuing without "
+                    f"it: the API uses the built-in comparison players.\n{fs.tail(fl_log)}")
+            return
+        try:
+            with urllib.request.urlopen(f"http://127.0.0.1:{port}/api/fl/model", timeout=1):
+                fs.ok(f"Population FL server running ({fl_log})")
+                return
+        except (OSError, ValueError):
+            time.sleep(0.2)
+    fs.warn(f"The FL server has not answered yet (see {fl_log}). Continuing; the API uses the "
+            "built-in comparison players until it does.")
 
 
 def wait_until_ready(proc, port, viewer_port, seconds=90):
@@ -94,15 +148,7 @@ def main():
 
     services = fs.Services()
     try:
-        fl_script = ROOT / "modelVF" / "federated_learning" / "population_fl_server.py"
-        if fl_script.is_file():
-            fs.say("Starting population FL server")
-            fl_log = RUN_LOGS / "population_fl.log"
-            fl = services.start("population_fl", [python, str(fl_script)], fl_log)
-            time.sleep(0.8)
-            if fl.poll() is not None:
-                fs.die(f"Population FL server exited during start-up - see {fl_log}\n{fs.tail(fl_log)}")
-            fs.ok(f"Population FL server running ({fl_log})")
+        start_fl_server(services, python)
 
         fs.say(f"Starting the monitored Flask API on {host}:{port}")
         print("    Every step the backend takes is printed below as it happens.\n", flush=True)
