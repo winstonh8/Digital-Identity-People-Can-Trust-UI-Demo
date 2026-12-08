@@ -92,7 +92,16 @@ export function useTelemetry() {
             session = started;
             let storage: Storage | null = null;
             try { storage = window.localStorage; } catch { /* Enrollment can still run in memory. */ }
-            const monitor = new LocalOwnerMonitor({ ...started, storage, visitId: started.userId });
+            const reportUrl = started.monitorReportUrl;
+            const report = reportUrl
+                ? (event: Record<string, unknown>) => {
+                    void fetch(reportUrl, {
+                        method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ user_id: started.userId, ...event }),
+                    }).catch(() => {});
+                }
+                : undefined;
+            const monitor = new LocalOwnerMonitor({ ...started, storage, visitId: started.userId, report });
             current.current = {
                 monitor,
                 onHandoff: () => {

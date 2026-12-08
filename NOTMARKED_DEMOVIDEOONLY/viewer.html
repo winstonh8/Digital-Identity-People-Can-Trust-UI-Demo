@@ -15,31 +15,29 @@
          background: var(--bg); color: var(--ink); }
   header { position: sticky; top: 0; z-index: 2; background: var(--ink); color: #fff;
            padding: 14px 24px; display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: center; }
-  header h1 { font-size: 20px; margin: 0; }
-  header .file { font: 13px ui-monospace, Menlo, Consolas, monospace; opacity: .75; }
+  header h1 { font-size: 32px; margin: 0; }
   header label { font-size: 14px; display: flex; gap: 6px; align-items: center; cursor: pointer; }
   #status { margin-left: auto; font-size: 14px; }
   #status.live::before { content: "\25CF  "; color: #35d07f; }
   #status.down::before { content: "\25CF  "; color: #ff6b6b; }
   .legend { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 24px 0; }
-  main { max-width: 980px; margin: 0 auto; padding: 16px 24px 80px; }
-  .badge { display: inline-block; font-size: 12px; font-weight: 700; letter-spacing: .04em;
+  main { max-width: 1200px; margin: 0 auto; padding: 16px 24px 80px; }
+  .badge { display: inline-block; font-size: 15px; font-weight: 700; letter-spacing: .04em;
            color: #fff; border-radius: 4px; padding: 2px 8px; white-space: nowrap; }
   .step { background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--c);
           border-radius: 8px; padding: 14px 18px; margin: 12px 0; animation: pop .35s ease-out; }
   .step .top { display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
-               font-size: 13px; color: var(--muted); }
-  .step .n { font: 600 13px ui-monospace, Menlo, Consolas, monospace; color: var(--ink); }
-  .step .ref { font: 12px ui-monospace, Menlo, Consolas, monospace; background: var(--bg);
+               font-size: 17px; color: var(--muted); }
+  .step .n { font: 600 17px ui-monospace, Menlo, Consolas, monospace; color: var(--ink); }
+  .step .ref { font: 16px ui-monospace, Menlo, Consolas, monospace; background: var(--bg);
                border-radius: 4px; padding: 1px 6px; }
-  .step h2 { font-size: 19px; margin: 8px 0 4px; }
-  .step p { margin: 0; }
-  .step ul { margin: 8px 0 0; padding-left: 20px; color: var(--muted); font-size: 15px; }
+  .step h2 { font-size: 30px; margin: 8px 0 4px; }
+  .step ul { margin: 8px 0 0; padding-left: 22px; color: var(--ink); font-size: 23px; line-height: 1.5; }
   .step.stop { background: #fff1f1; }
-  .step.stop h2 { color: var(--stop); font-size: 22px; }
-  .minor { display: flex; gap: 12px; align-items: center; padding: 4px 18px; margin: 2px 0;
-           font-size: 14px; color: var(--muted); border-left: 6px solid var(--c); }
-  .minor .n { font: 12px ui-monospace, Menlo, Consolas, monospace; }
+  .step.stop h2 { color: var(--stop); font-size: 33px; }
+  .minor { display: flex; gap: 12px; align-items: center; padding: 5px 18px; margin: 2px 0;
+           font-size: 21px; color: var(--muted); border-left: 6px solid var(--c); }
+  .minor .n { font: 17px ui-monospace, Menlo, Consolas, monospace; }
   .hide-minor .minor { display: none; }
   .empty { color: var(--muted); text-align: center; margin-top: 60px; }
   @keyframes pop { from { transform: translateY(6px); opacity: 0; } to { transform: none; opacity: 1; } }
@@ -51,7 +49,6 @@
   <label><input type="checkbox" id="showMinor" checked> Show every click and bet</label>
   <label><input type="checkbox" id="follow" checked> Follow new steps</label>
   <span id="status">connecting...</span>
-  <span class="file" id="file"></span>
 </header>
 <div class="legend" id="legend"></div>
 <main id="steps"><p class="empty" id="empty">Waiting for the first step...</p></main>
@@ -100,7 +97,6 @@
                el("span", "", `${step.clock} (${step.elapsed})`));
     if (step.ref) top.append(el("span", "ref", step.ref));
     card.append(top, el("h2", "", step.title));
-    if (step.explanation) card.append(el("p", "", step.explanation));
     if (step.details.length) {
       const ul = el("ul");
       step.details.forEach(d => ul.append(el("li", "", d)));
@@ -113,7 +109,6 @@
     try {
       const res = await fetch(`/steps?after=${seen}`, { cache: "no-store" });
       const data = await res.json();
-      document.getElementById("file").textContent = "Log file: " + data.log_file;
       statusEl.textContent = "live"; statusEl.className = "live";
       if (data.steps.length) document.getElementById("empty")?.remove();
       for (const step of data.steps) { list.append(render(step)); seen = step.n; }

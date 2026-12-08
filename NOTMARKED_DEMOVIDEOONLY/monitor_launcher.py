@@ -94,6 +94,16 @@ def main():
 
     services = fs.Services()
     try:
+        fl_script = ROOT / "modelVF" / "federated_learning" / "population_fl_server.py"
+        if fl_script.is_file():
+            fs.say("Starting population FL server")
+            fl_log = RUN_LOGS / "population_fl.log"
+            fl = services.start("population_fl", [python, str(fl_script)], fl_log)
+            time.sleep(0.8)
+            if fl.poll() is not None:
+                fs.die(f"Population FL server exited during start-up - see {fl_log}\n{fs.tail(fl_log)}")
+            fs.ok(f"Population FL server running ({fl_log})")
+
         fs.say(f"Starting the monitored Flask API on {host}:{port}")
         print("    Every step the backend takes is printed below as it happens.\n", flush=True)
         api = start_monitored_api(services, python, host, port, args.viewer_port, log_file)

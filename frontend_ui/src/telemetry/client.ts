@@ -14,6 +14,8 @@ export type TelemetrySession = SessionCredentials & {
     population: OwnerProfile[];
     alertThreshold: number;
     enrollmentBets: number;
+    // Set only by the demo-video step monitor (NOTMARKED_DEMOVIDEOONLY), never by app.py.
+    monitorReportUrl?: string;
 };
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
@@ -53,6 +55,8 @@ export async function startTelemetrySession(
         population: body.population,
         alertThreshold: body.alert_threshold,
         enrollmentBets: body.enrollment_bets,
+        ...(typeof body.monitor_report_url === 'string' && body.monitor_report_url.startsWith('/api/')
+            ? { monitorReportUrl: body.monitor_report_url } : {}),
     };
 }
 

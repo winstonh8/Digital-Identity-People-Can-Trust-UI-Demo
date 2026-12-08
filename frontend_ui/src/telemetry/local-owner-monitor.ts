@@ -15,6 +15,8 @@ type Options = {
     population: OwnerProfile[];
     alertThreshold: number;
     enrollmentBets: number;
+    // Demo-video step monitor only: receives progress and scores, never raw measurements.
+    report?: (event: Record<string, unknown>) => void;
 };
 
 export class LocalOwnerMonitor {
@@ -36,6 +38,13 @@ export class LocalOwnerMonitor {
         const profile = this.loadOrBuildSavedProfile();
         this.hasSavedProfile = profile !== null;
         if (profile) this.scorer = new OwnerScorer(profile, options.population, options.alertThreshold);
+        this.report({
+            event: 'start',
+            hasSavedProfile: this.hasSavedProfile,
+            learningVisits: this.hasSavedProfile ? ENROLLMENT_VISITS : this.countSavedVisits(),
+            visitsNeeded: ENROLLMENT_VISITS,
+            enrollmentBets: options.enrollmentBets,
+        });
     }
 
     record(action: OwnerAction): boolean {
@@ -46,15 +55,22 @@ export class LocalOwnerMonitor {
             if (measurements.some(([channel]) => channel === 'wager')) this.bets += 1;
         }
 
+        const kind = 'bet' in action ? 'bet' : 'click';
         if (!this.scorer) {
             if (this.bets >= this.options.enrollmentBets) {
                 this.scorer = new OwnerScorer(buildProfile(this.measurements), this.options.population, this.options.alertThreshold);
+                this.report({ event: 'visit-profile', bets: this.bets, measurements: this.measurements.length });
+            } else {
+                this.report({ event: 'learning', kind, bets: this.bets, enrollmentBets: this.options.enrollmentBets,
+                    measurements: this.measurements.length });
             }
             return true;
         }
 
         for (const measurement of measurements) this.scorer.update(measurement);
         this.stopped = this.scorer.alert;
+        this.report({ event: this.stopped ? 'alert' : 'score', kind, score: this.scorer.score,
+            threshold: this.options.alertThreshold, savedProfile: this.hasSavedProfile });
         return !this.stopped;
     }
 
@@ -63,7 +79,11 @@ export class LocalOwnerMonitor {
         this.finished = true;
         const storage = this.options.storage;
         // Short or stopped visits cannot contribute to the owner's baseline.
-        if (!storage || this.hasSavedProfile || this.stopped || !this.scorer) return;
+        if (!storage || this.hasSavedProfile || this.stopped || !this.scorer) {
+            this.report({ event: 'finish', saved: false, hasSavedProfile: this.hasSavedProfile,
+                stopped: this.stopped, bets: this.bets, enrollmentBets: this.options.enrollmentBets });
+            return;
+        }
 
         try {
             // One key per visit keeps two tabs from overwriting each other's measurements.
@@ -73,10 +93,34 @@ export class LocalOwnerMonitor {
                     measurements: this.measurements,
                 }));
             }
-            this.loadOrBuildSavedProfile();
+            const visitsBefore = this.countSavedVisits();
+            const built = this.loadOrBuildSavedProfile() !== null;
+            this.report({ event: 'finish', saved: true, learningVisits: built ? ENROLLMENT_VISITS : visitsBefore,
+                visitsNeeded: ENROLLMENT_VISITS, profileBuilt: built, measurements: this.measurements.length });
         } catch {
             // If local storage is unavailable, the app can still monitor this visit.
         }
+    }
+
+    private report(event: Record<string, unknown>): void {
+        try {
+            this.options.report?.(event);
+        } catch {
+            // Reporting is for the demo monitor only and must never affect play.
+        }
+    }
+
+    private countSavedVisits(): number {
+        let count = 0;
+        try {
+            const storage = this.options.storage;
+            for (let index = 0; storage && index < storage.length; index += 1) {
+                if (storage.key(index)?.startsWith(this.visitPrefix)) count += 1;
+            }
+        } catch {
+            // Counting is only for the demo monitor.
+        }
+        return count;
     }
 
     /** Saved owner profile for optional population-FL submit on a normal session end. */

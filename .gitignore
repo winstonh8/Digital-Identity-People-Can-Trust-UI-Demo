@@ -11,3 +11,4 @@ modelVF/owner_population_fl.json
 *.db
 data/
 logs/
+NOTMARKED_DEMOVIDEOONLY/run_logs/
